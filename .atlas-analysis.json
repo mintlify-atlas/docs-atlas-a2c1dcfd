@@ -1,0 +1,95 @@
+{
+  "projectType": "saas",
+  "projectName": "Squiggle",
+  "projectDescription": "A minimal, real-time multiplayer draw & guess game where players create private rooms, take turns drawing, and race to guess the word.",
+  "theme": "almond",
+  "primaryColor": "#94cb04",
+  "lightColor": "#545454",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Setup",
+            "pages": [
+              "setup/firebase",
+              "setup/environment-variables",
+              "setup/firestore-rules",
+              "setup/word-bank"
+            ]
+          },
+          {
+            "group": "How to Play",
+            "pages": [
+              "gameplay/overview",
+              "gameplay/rooms",
+              "gameplay/drawing",
+              "gameplay/guessing",
+              "gameplay/scoring"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/host-controls",
+              "configuration/custom-words",
+              "configuration/categories"
+            ]
+          },
+          {
+            "group": "Architecture",
+            "pages": [
+              "architecture/overview",
+              "architecture/security",
+              "architecture/firestore-schema"
+            ]
+          },
+          {
+            "group": "Contributing",
+            "pages": [
+              "contributing/development",
+              "contributing/license"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Real-time canvas synced across all players via Firebase Firestore",
+    "Private rooms with 6-character shareable codes",
+    "Host controls for rounds, draw time, hints, word count, max players, and categories",
+    "Custom word support per room",
+    "Score system with guess-order bonuses and drawer rewards",
+    "Progressive hints that reveal letters over time",
+    "Emoji reactions, vote-to-skip, and live chat",
+    "Server-side word bank — clients can never see the words",
+    "Firestore security rules blocking client access to word bank and secrets"
+  ],
+  "publicApiSurface": [
+    "POST /api/game { action: 'getWordChoices' } — fetch random word choices server-side",
+    "POST /api/game { action: 'selectWord' } — set active word for a round",
+    "POST /api/game { action: 'guess' } — validate a player's guess and award points",
+    "POST /api/game { action: 'revealHint' } — reveal a hint letter in the word mask",
+    "POST /api/game { action: 'endRound' } — end the current round and reveal the word",
+    "POST /api/game { action: 'deleteRoom' } — remove a room and all its subcollections",
+    "POST /api/game { action: 'getWord' } — fetch the secret word (drawer or post-guess only)",
+    "createOrJoinRoom(roomId, player) — create or join a Firestore room",
+    "startGame(roomId, players, settings) — start the game and set turn order",
+    "sendChatMessage(roomId, player, text, secretWord, roundStartedAt, isDrawing) — send or validate a chat/guess message",
+    "selectWord(roomId, word, drawerId) — drawer selects a word",
+    "endRound(roomId) — trigger end-of-round logic",
+    "nextTurn(roomId, room, players) — advance to the next player's turn",
+    "revealHintLetter(word, currentMask) — reveal one hidden letter in the mask",
+    "npm run seed — seed the Firestore word bank from scripts/seed-words.ts"
+  ]
+}
