@@ -1,0 +1,97 @@
+---
+title: "Contributing"
+description: "How to contribute to Squiggle — report bugs, give feedback, or submit code"
+---
+
+Bugs and feedback are welcome via [GitHub Issues](https://github.com/thor-op/squiggle/issues).
+
+<CardGroup cols={2}>
+  <Card title="Report a bug" icon="bug" href="https://github.com/thor-op/squiggle/issues/new?template=bug_report.yml">
+    Open a bug report on GitHub with steps to reproduce.
+  </Card>
+  <Card title="Give feedback" icon="message" href="https://github.com/thor-op/squiggle/issues/new?template=feedback.yml">
+    Share ideas, suggestions, or general feedback.
+  </Card>
+</CardGroup>
+
+## Development setup
+
+<Warning>
+  Squiggle is licensed under **AGPL v3**. If you deploy a modified version — including as a publicly accessible web service — you must release your source code under the same license. See the [License](/contributing/license) page for details.
+</Warning>
+
+<Steps>
+  <Step title="Fork and clone">
+    Fork the repository on GitHub, then clone your fork locally:
+
+    ```bash
+    git clone https://github.com/your-username/squiggle.git
+    cd squiggle
+    ```
+  </Step>
+
+  <Step title="Install dependencies">
+    ```bash
+    npm install
+    ```
+  </Step>
+
+  <Step title="Set up Firebase">
+    Create a Firebase project and enable Firestore in Native mode. Follow the [Firebase setup guide](/setup/firebase) for the full walkthrough.
+  </Step>
+
+  <Step title="Configure environment variables">
+    Copy the example environment file and fill in your Firebase credentials:
+
+    ```bash
+    cp .env.example .env.local
+    ```
+
+    See [Environment variables](/setup/environment-variables) for the full list of required values.
+  </Step>
+
+  <Step title="Start the development server">
+    ```bash
+    npm run dev
+    ```
+
+    The app will be available at `http://localhost:3000`.
+  </Step>
+</Steps>
+
+## Available scripts
+
+<CardGroup cols={2}>
+  <Card title="npm run dev" icon="play">
+    Start the Next.js development server with hot reload.
+  </Card>
+  <Card title="npm run build" icon="hammer">
+    Build the app for production.
+  </Card>
+  <Card title="npm start" icon="circle-play">
+    Start the production server. Run `npm run build` first.
+  </Card>
+  <Card title="npm run lint" icon="magnifying-glass">
+    Run ESLint across the codebase.
+  </Card>
+  <Card title="npm run seed" icon="database">
+    Seed the Firestore word bank from `scripts/seed-words.ts`.
+  </Card>
+</CardGroup>
+
+## Code style
+
+The project uses **TypeScript** with `strict` mode enabled and **ESLint** with the `eslint-config-next` configuration.
+
+Before submitting a pull request, run the linter to catch any issues:
+
+```bash
+npm run lint
+```
+
+Key TypeScript compiler settings (from `tsconfig.json`):
+
+- `strict: true` — all strict type checks are enabled
+- `noEmit: true` — type checking only; Next.js handles compilation
+- `moduleResolution: "bundler"` — matches Next.js 15 bundler resolution
+- Path alias `@/*` maps to the project root

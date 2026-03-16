@@ -1,0 +1,85 @@
+---
+title: "Categories"
+description: "Choose which word categories are available for each game"
+---
+
+The host selects which word categories to include before starting a game. The drawing pool for each turn is built by sampling randomly from all selected categories combined.
+
+## Default categories
+
+When a room is first created, three categories are selected by default:
+
+| Category | Description |
+|---|---|
+| `Animals` | Common and exotic animals |
+| `Food` | Everyday foods and dishes |
+| `Objects` | Everyday physical objects |
+
+Additional categories visible in the host controls panel — such as `Movies`, `Tech`, and `Countries` — are only functional once they have been seeded into Firestore.
+
+## How categories are stored
+
+Categories are seeded into Firestore under the path `wordBank/{category}`. Each document has a `words` array of objects:
+
+```typescript
+{ word: string; difficulty: string }
+```
+
+For example, the `Animals` document stored at `wordBank/Animals` contains:
+
+```json
+{
+  "words": [
+    { "word": "dog", "difficulty": "easy" },
+    { "word": "elephant", "difficulty": "medium" },
+    { "word": "kangaroo", "difficulty": "hard" }
+  ]
+}
+```
+
+The `wordBank` collection is server-side only. Firestore security rules must deny client reads on `/wordBank/**` so players cannot inspect the word list.
+
+## Seeding categories
+
+Use the seed script to populate Firestore with words. Copy `scripts/seed-words.example.ts` to `scripts/seed-words.ts`, fill in your words, then run:
+
+```bash
+npm run seed
+```
+
+The seed script requires Firebase Admin credentials in your `.env.local` file. See [Environment variables](/setup/environment-variables) for setup.
+
+### Adding new categories
+
+Open `scripts/seed-words.ts` and add a new key to the `WORD_BANK` object:
+
+```typescript
+const WORD_BANK: Record<string, { word: string; difficulty: string }[]> = {
+  Animals: [
+    { word: "dog", difficulty: "easy" },
+    { word: "cat", difficulty: "easy" },
+    { word: "elephant", difficulty: "medium" },
+    { word: "giraffe", difficulty: "medium" },
+    { word: "kangaroo", difficulty: "hard" },
+  ],
+  Food: [
+    { word: "apple", difficulty: "easy" },
+    { word: "pizza", difficulty: "easy" },
+    { word: "sushi", difficulty: "medium" },
+    { word: "croissant", difficulty: "hard" },
+  ],
+  // Add more categories here...
+};
+```
+
+Each key becomes a Firestore document at `wordBank/{key}`. Run `npm run seed` again after making changes — it overwrites the existing document for each category.
+
+<Tip>
+  Category names are case-sensitive and must match exactly between the seed script and the host controls UI. A category seeded as `movies` will not match the `Movies` button in the UI.
+</Tip>
+
+## Difficulty levels
+
+Each word has a `difficulty` field: `"easy"`, `"medium"`, or `"hard"`. The server currently draws from the full pool regardless of difficulty — the field is available for future filtering features.
+
+Custom words added through the **Custom Words** field are assigned `difficulty: 'custom'` automatically.

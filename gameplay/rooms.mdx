@@ -1,0 +1,90 @@
+---
+title: "Rooms"
+description: "Create, join, and manage private game rooms."
+keywords: ["rooms", "room code", "host", "join", "lobby", "squiggle"]
+---
+
+Every game of Squiggle happens inside a private room. Rooms are identified by a 6-character code that you share with other players. The player who creates the room becomes the host.
+
+## Creating a room
+
+<Steps>
+  <Step title="Go to the homepage">
+    Navigate to the root URL (`/`). You'll see an input to enter your name and pick an avatar.
+  </Step>
+  <Step title="Enter your name and pick an avatar">
+    Choose a display name and select an avatar. Avatars are generated using [DiceBear Adventurer](https://www.dicebear.com/).
+  </Step>
+  <Step title="Create a room">
+    Click the button to create a new room. A unique 6-character room ID is generated and you're taken to `/room/[roomId]`.
+  </Step>
+  <Step title="Share the code">
+    The room code is shown at the top of the lobby. Share it with others so they can join.
+  </Step>
+</Steps>
+
+## Joining a room
+
+Enter an existing room code on the homepage and submit. You'll be taken directly to the room if there's space available.
+
+<Note>
+  If the room is full, you'll see a "Room is full" error and won't be able to join.
+</Note>
+
+## Room URL
+
+The room ID is part of the URL:
+
+```
+/room/[roomId]
+```
+
+You can share the full URL directly as an alternative to sharing just the code.
+
+## Host role
+
+The first player to create the room is the host. Only the host sees the settings panel and the **Start Game** button. Settings changes made by the host are reflected in real time for all players in the lobby.
+
+The game cannot start until at least 2 players are present.
+
+## Default settings
+
+When a room is created, it starts with these defaults:
+
+```typescript
+settings: {
+  rounds: 3,
+  drawTime: 80,
+  hints: 2,
+  hintInterval: 20,
+  wordCount: 3,
+  maxPlayers: 8,
+  categories: ['Animals', 'Food', 'Objects'],
+  customWords: ''
+}
+```
+
+All of these are configurable by the host before the game starts. See the table below for available options:
+
+| Setting | Default | Options |
+|---|---|---|
+| Rounds | 3 | 1–10 |
+| Draw time | 80s | 30, 45, 60, 80, 100, 120s |
+| Word choices | 3 | 2–5 |
+| Max players | 8 | 2–80 |
+| Hints | 2 | 0–5 |
+| Hint interval | 20s | 10, 15, 20, 25, 30s |
+| Categories | Animals, Food, Objects | Animals, Food, Movies, Tech, Countries, Objects |
+| Custom words | _(empty)_ | Comma-separated list |
+
+<Tip>
+  Custom words are mixed into the word pool along with words from the selected categories. Add them as a comma-separated list in the host settings panel.
+</Tip>
+
+## Max players
+
+The host can set the maximum number of players allowed in the room (default: 8). When the room is full, new join attempts are rejected with an error. Players who have already joined are not affected.
+
+## If the host disconnects
+
+The `hostId` is stored on the room document in Firestore. If the host disconnects, the room remains open and other players can continue if a game is already in progress. However, no one else can start a new game or change settings — host controls are tied to the original `hostId` and are only shown to that player.

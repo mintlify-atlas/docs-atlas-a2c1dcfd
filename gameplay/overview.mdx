@@ -1,0 +1,71 @@
+---
+title: "How to play"
+description: "A complete guide to Squiggle's game flow, from lobby to final scores."
+keywords: ["squiggle", "how to play", "game flow", "draw and guess"]
+---
+
+Squiggle is a real-time multiplayer draw-and-guess game. One player draws a word while everyone else races to guess it. Points are awarded based on how quickly you guess, and the player with the most points after all rounds wins.
+
+## Game phases
+
+Every room moves through five phases in sequence:
+
+| Phase | What's happening |
+|---|---|
+| `lobby` | Players join, host configures settings |
+| `choosing` | The current drawer picks a word from their choices |
+| `drawing` | The drawer draws; everyone else guesses |
+| `reveal` | The word is shown to all players; scores update |
+| `ended` | All rounds are complete; final scores are displayed |
+
+After `reveal`, the game either advances to the next player's turn (back to `choosing`) or transitions to `ended` once all rounds are complete.
+
+## A full round, step by step
+
+<Steps>
+  <Step title="Create or join a room">
+    The host creates a room by entering their name and picking an avatar on the homepage. A 6-character room code is generated. Other players join by entering the same code.
+  </Step>
+  <Step title="Host configures the game">
+    While in the `lobby` phase, the host sets rounds, draw time, hints, word count, max players, and categories. Settings update in real time for all players.
+  </Step>
+  <Step title="Host starts the game">
+    The host clicks **Start Game** (requires at least 2 players). Turn order is randomized at this moment and stays fixed for the entire game. All player scores reset to 0.
+  </Step>
+  <Step title="Drawer picks a word">
+    The game enters the `choosing` phase. The current drawer sees a set of word choices (default: 3) and has 15 seconds to pick one. Everyone else sees that a word is being chosen.
+  </Step>
+  <Step title="Drawing phase begins">
+    Once a word is selected, the game enters the `drawing` phase. The drawer's canvas syncs in real time to all other players via Firestore. The word is visible to the drawer but shown as underscores to guessers — for example, `_ _ _ _ _`.
+  </Step>
+  <Step title="Players guess">
+    Non-drawers type their guesses into the chat. Guesses are validated server-side — the word is never sent to the client. Correct guesses earn points based on order: the first correct guess earns 500 points, the second 400, and so on.
+  </Step>
+  <Step title="Hints are revealed">
+    If hints are enabled (default: 2 hints, one every 20 seconds), random letters in the word mask are progressively revealed over time.
+  </Step>
+  <Step title="Round ends">
+    The round ends when the timer runs out, all players guess correctly, or a vote-to-skip passes. The phase transitions to `reveal`, showing the word to everyone.
+  </Step>
+  <Step title="Next turn or game over">
+    If more turns remain, the next player in the fixed turn order becomes the drawer and the cycle repeats from `choosing`. After the final round, the game enters `ended` and final scores are shown.
+  </Step>
+</Steps>
+
+## Interactive features
+
+<CardGroup cols={3}>
+  <Card title="Live chat" icon="message-square">
+    All players can chat throughout the game. During the drawing phase, messages from players who have already guessed correctly are only visible to other correct guessers.
+  </Card>
+  <Card title="Emoji reactions" icon="smile">
+    Players can send floating emoji reactions visible to the whole room at any time.
+  </Card>
+  <Card title="Vote to skip" icon="skip-forward">
+    Players can vote to end the current drawing turn early. Once enough votes are cast, the round moves to `reveal`.
+  </Card>
+</CardGroup>
+
+<Note>
+  The secret word is never stored in Firestore or sent to the client. All guess validation happens server-side in `app/api/game/route.ts`. Players cannot cheat by reading the source or inspecting network traffic.
+</Note>

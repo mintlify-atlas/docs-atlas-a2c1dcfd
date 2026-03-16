@@ -1,0 +1,165 @@
+---
+title: "Architecture overview"
+description: "How Squiggle's real-time multiplayer is designed and built"
+---
+
+Squiggle is a stateless Next.js application backed by Firebase Firestore for real-time state. There are no long-lived WebSocket servers to manage — all multiplayer sync happens through Firestore listeners. A single Next.js API route handles every operation that must stay secret: word selection, guess validation, hint reveals, and scoring.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Framework | Next.js 15 (App Router) |
+| Database | Firebase Firestore |
+| Server | Firebase Admin SDK |
+| Styling | Tailwind CSS v4 |
+| Language | TypeScript 5 |
+
+## How it fits together
+
+<Columns cols={2}>
+  <Card title="Real-time sync" icon="bolt">
+    Game state lives in Firestore. All clients subscribe with `onSnapshot` listeners and re-render instantly when any document changes.
+  </Card>
+  <Card title="Server API route" icon="server">
+    `app/api/game/route.ts` runs on the server and handles every operation that touches the secret word — the client never sees it.
+  </Card>
+  <Card title="In-memory word store" icon="database">
+    The API route keeps an in-memory `Map` of active room words for fast validation, backed by Firestore secrets for cold-start recovery.
+  </Card>
+  <Card title="Canvas sync" icon="pen-nib">
+    Drawing strokes are serialized as JSON and written to `canvas/main`. Active strokes update continuously; completed strokes accumulate in `completedStrokes`.
+  </Card>
+</Columns>
+
+## Project structure
+
+```
+app/
+├── api/game/route.ts       server-side logic (word validation, scoring, hints)
+├── room/[roomId]/page.tsx  game room
+└── page.tsx                landing page
+
+components/
+├── Canvas.tsx              drawing canvas
+├── Chat.tsx                chat + guess input
+├── HostControls.tsx        lobby settings
+├── FloatingEmojis.tsx      emoji reactions
+└── RoomDoodles.tsx         decorative background
+
+lib/
+├── firebase.ts             client firestore instance
+├── firebaseAdmin.ts        admin sdk init
+├── gameLogic.ts            room creation, turns, chat
+├── words.ts                getWordMask utility only
+├── sounds.ts               web audio sound effects
+├── store.ts                session storage helpers
+└── types.ts                shared typescript types
+```
+
+## Real-time sync
+
+Squiggle stores all game state in Firestore. Every client subscribes to the relevant documents with real-time `onSnapshot` listeners:
+
+- `rooms/{roomId}` — phase, settings, current round, word mask, reveal
+- `rooms/{roomId}/players/{playerId}` — scores, connection state, guess status
+- `rooms/{roomId}/chat/{messageId}` — all chat and guess messages
+- `rooms/{roomId}/canvas/main` — serialized drawing strokes
+
+When any document changes, Firestore pushes the update to all connected clients simultaneously. No WebSocket server, no polling — Firestore handles all fan-out.
+
+## Server API route
+
+`app/api/game/route.ts` is the trust boundary for the game. It handles all actions where the secret word must not reach the client:
+
+| Action | Description |
+|---|---|
+| `getWordChoices` | Fetch random words from `wordBank/{category}` via Admin SDK |
+| `selectWord` | Store the chosen word in memory and write mask to Firestore |
+| `guess` | Validate a guess against the in-memory word, update scores server-side |
+| `revealHint` | Reveal one masked letter, write updated mask to Firestore |
+| `endRound` | Clear the in-memory entry, write the revealed word to `room.reveal` |
+| `getWord` | Return the word to the drawer (or a player who has already guessed) |
+| `deleteRoom` | Recursively delete all room subcollections via Admin SDK |
+
+The client calls this route via `fetch('/api/game', { method: 'POST', body: ... })` and never receives the raw word until the round ends.
+
+## In-memory word store
+
+The active word for each room is stored in a module-level `Map` inside the API route:
+
+```typescript
+const wordStore = new Map<string, {
+  word: string;
+  drawerId: string;
+  startedAt: number;
+  hintsRevealed: number;
+  currentMask: string;
+}>();
+```
+
+This provides fast, zero-latency validation for every guess. The word is also persisted to `rooms/{roomId}/secrets/word` in Firestore (accessible only by the Admin SDK) so that the API route can rehydrate after a cold start or HMR reload:
+
+```typescript
+async function getEntry(roomId: string) {
+  let entry = wordStore.get(roomId);
+  if (entry) return entry;
+
+  // Cold-start: rehydrate from Firestore secrets
+  const snap = await db.doc(`rooms/${roomId}/secrets/word`).get();
+  if (!snap.exists) return null;
+  const data = snap.data()!;
+  // ...
+  wordStore.set(roomId, entry);
+  return entry;
+}
+```
+
+<Note>
+The in-memory `wordStore` resets whenever the Next.js server process restarts. In serverless environments like Vercel, individual function instances do not share memory, so two concurrent requests may hit different instances. See [Security model](/architecture/security) for the production recommendation.
+</Note>
+
+## Canvas sync
+
+Drawing data flows from the drawer's `Canvas` component into Firestore and out to every other player's canvas in real time.
+
+- **Active stroke** — while the drawer is dragging, the current stroke is serialized and written to `canvasState.activeStroke`. All clients re-render it on every update.
+- **Completed strokes** — when the drawer lifts the pen, the stroke is appended to `canvasState.completedStrokes` (a JSON-serialized array of `Stroke` objects) and `activeStroke` is cleared.
+- **Clear** — when the canvas is cleared, `clearedAt` is updated. Clients that see a newer `clearedAt` than their last render flush all local strokes.
+
+Each `Stroke` object carries the tool type, color, size, and an array of `{x, y}` points:
+
+```typescript
+interface Stroke {
+  tool: string;
+  color: string;
+  size: number;
+  points: { x: number; y: number }[];
+}
+```
+
+## Firebase client vs. Admin SDK
+
+Squiggle uses two separate Firebase SDK instances:
+
+| SDK | File | Used for |
+|---|---|---|
+| Client SDK | `lib/firebase.ts` | All real-time listeners and client-side writes from the browser |
+| Admin SDK | `lib/firebaseAdmin.ts` | Server-only reads/writes in `app/api/game/route.ts` — bypasses Firestore rules |
+
+The Admin SDK is initialized lazily with `initAdminApp()`, which checks `getApps().length` to avoid re-initializing on hot reloads:
+
+```typescript
+export function initAdminApp() {
+  if (getApps().length > 0) return;
+  initializeApp({
+    credential: cert({
+      projectId:   process.env.FIREBASE_ADMIN_PROJECT_ID,
+      clientEmail: process.env.FIREBASE_ADMIN_CLIENT_EMAIL,
+      privateKey:  process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+    }),
+  });
+}
+```
+
+Admin SDK credentials are kept in server-only environment variables (`FIREBASE_ADMIN_*`) and are never exposed to the browser.

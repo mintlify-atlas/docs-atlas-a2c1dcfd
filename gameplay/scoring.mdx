@@ -1,0 +1,87 @@
+---
+title: "Scoring"
+description: "How points are calculated and awarded."
+keywords: ["scoring", "points", "leaderboard", "streak", "squiggle"]
+---
+
+Squiggle rewards speed. The faster you guess the word, the more points you earn. The drawer also earns points for every player who guesses correctly.
+
+## Guesser points
+
+Points are awarded based on guess order — how many players guessed before you this turn:
+
+| Guess order | Points |
+|---|---|
+| 1st | 500 |
+| 2nd | 400 |
+| 3rd | 350 |
+| 4th | 300 |
+| 5th | 250 |
+| 6th | 200 |
+| 7th | 175 |
+| 8th | 150 |
+| 9th | 125 |
+| 10th or later | 100 |
+
+This comes directly from the server-side `GUESS_SCORES` array in `app/api/game/route.ts`:
+
+```typescript
+const GUESS_SCORES = [500, 400, 350, 300, 250, 200, 175, 150, 125, 100];
+```
+
+The score for the Nth correct guess is `GUESS_SCORES[N - 1]`. Once the array is exhausted (10th guesser and beyond), the minimum value of 100 is applied.
+
+## Drawer points
+
+The drawer does not guess, but earns **50 points for each player who guesses correctly** during their turn. If 4 players guess correctly, the drawer earns 200 points.
+
+Drawer points are awarded server-side at the moment each correct guess is submitted:
+
+```typescript
+// Award drawer
+const drawerId = roomSnap.data()?.currentRound?.drawerId;
+if (drawerId && drawerId !== playerId) {
+  const drawerSnap = await db.doc(`rooms/${roomId}/players/${drawerId}`).get();
+  if (drawerSnap.exists) {
+    await db.doc(`rooms/${roomId}/players/${drawerId}`).update({
+      score: (drawerSnap.data()!.score || 0) + 50,
+    });
+  }
+}
+```
+
+<Note>
+  All scoring writes happen on the server in `app/api/game/route.ts`. Clients cannot modify their own scores.
+</Note>
+
+## Streaks
+
+Each player has a `streak` counter that increments by 1 every time they guess correctly:
+
+```typescript
+interface Player {
+  score: number;
+  streak: number;
+  ...
+}
+```
+
+Streaks are tracked across turns within a single game session. They are reset to 0 when the game starts.
+
+## Score resets
+
+At game start, all player scores and streaks are reset to 0:
+
+```typescript
+players.forEach(p => {
+  batch.update(doc(db, `rooms/${roomId}/players`, p.id), {
+    score: 0, streak: 0, hasGuessed: false
+  });
+});
+```
+
+This means scores from a previous game in the same room do not carry over.
+
+## Final scores
+
+When all rounds are complete, the game transitions to the `ended` phase. The final scores for all players are displayed. Scores are stored on each `Player` document in Firestore and update in real time throughout the game, so the leaderboard reflects the current standings at all times.

@@ -1,0 +1,72 @@
+---
+title: "Host controls"
+description: "Configure rounds, timing, hints, and more before starting the game"
+---
+
+The host controls panel is visible only to the player who created the room. It lets you configure game settings before you click **Start Game**. All changes are written to Firestore in real time, so any settings you adjust are immediately reflected for every player in the lobby.
+
+<Note>
+  Host controls are only visible to the host — the player who created the room. Other players in the lobby see the current settings but cannot change them.
+</Note>
+
+## Settings
+
+<ParamField path="rounds" type="number" default="3">
+  Number of full rounds to play. In each round, every player draws once. The total number of turns equals `rounds × playerCount`.
+
+  Accepted values: 1–10.
+</ParamField>
+
+<ParamField path="drawTime" type="number" default="80">
+  Seconds the drawer has to draw per turn. The timer starts once the drawer selects a word.
+
+  Accepted values: 30, 45, 60, 80, 100, or 120 seconds.
+</ParamField>
+
+<ParamField path="hints" type="number" default="2">
+  Number of letter hints revealed to guessers during a drawing turn. Hints replace `_` characters in the word mask with actual letters.
+
+  Set to `0` to disable hints entirely. When set to `0`, the **Hint Every** row is hidden from the controls panel.
+
+  Accepted values: 0–5.
+</ParamField>
+
+<ParamField path="hintInterval" type="number" default="20">
+  Seconds between each hint reveal. Only applies when **Hints** is greater than `0`.
+
+  For example, with `hints: 2` and `hintInterval: 20`, the first hint appears at 20 seconds elapsed and the second at 40 seconds.
+
+  Accepted values: 10, 15, 20, 25, or 30 seconds.
+</ParamField>
+
+<ParamField path="wordCount" type="number" default="3">
+  Number of word choices presented to the drawer at the start of each turn. The drawer picks one; the others are discarded.
+
+  Accepted values: 2–5.
+</ParamField>
+
+<ParamField path="maxPlayers" type="number" default="8">
+  Maximum number of players allowed in the room. Players who try to join a full room receive a `Room is full` error.
+
+  Accepted values: 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 30, 40, 50, 60, or 80.
+</ParamField>
+
+<ParamField path="categories" type="string[]" default="['Animals', 'Food', 'Objects']">
+  Word categories to draw from. The word pool for each turn is built by sampling randomly from all selected categories combined.
+
+  At least one category must remain selected — deselecting all categories is blocked in the UI. Available categories depend on what has been seeded into the `wordBank` Firestore collection. See [Categories](/configuration/categories) for details.
+</ParamField>
+
+<ParamField path="customWords" type="string" default='""'>
+  A comma-separated list of custom words to mix into the drawing pool alongside category words. For example: `pizza, unicorn, spaceship`.
+
+  Words are lowercased and trimmed automatically. Empty entries are filtered out. See [Custom words](/configuration/custom-words) for full details.
+</ParamField>
+
+<ParamField path="password" type="string">
+  Optional room password. When set, players must enter the correct password to join the room. Leave blank for an open room.
+</ParamField>
+
+## Start game
+
+The **Start Game** button is disabled until at least two players are in the room. Once clicked, the turn order is shuffled randomly and stored for the duration of the game — it does not change between rounds.

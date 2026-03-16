@@ -1,0 +1,167 @@
+---
+title: "Security model"
+description: "How Squiggle prevents cheating and protects the word bank"
+---
+
+Squiggle is a guessing game — if players can read the secret word, the game breaks. This page explains the layered approach that keeps the word bank and active words out of the client's reach.
+
+## Server-side word bank
+
+Words are stored in Firestore under `wordBank/{category}` and seeded via the Admin SDK. The Firestore rules block all client access entirely:
+
+```javascript firestore.rules
+// Word bank is seeded via admin SDK — clients must never read it
+match /wordBank/{category} {
+  allow read: if false;
+  allow write: if false;
+}
+```
+
+Because the rules deny all reads and writes, the client SDK cannot access the collection regardless of any auth state. The client bundle contains zero words — only a `getWordMask` utility that converts a word into underscore characters for display.
+
+To update the word bank, you edit `scripts/seed-words.ts` and re-run `npm run seed`. The seed script runs with Admin SDK credentials and is gitignored, so your actual word list stays private.
+
+## Server-side guess validation
+
+When a player submits a guess during the drawing phase, `sendChatMessage` in `lib/gameLogic.ts` routes it through the API rather than checking anything client-side:
+
+```typescript lib/gameLogic.ts
+if (isDrawing) {
+  const res = await fetch('/api/game', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'guess',
+      roomId,
+      playerId: player.id,
+      playerName: player.name,
+      guess: text.trim(),
+      roundStartedAt,
+    }),
+  });
+  // ...
+}
+```
+
+The API route validates the guess against the word in the in-memory `wordStore` — not against anything in Firestore:
+
+```typescript app/api/game/route.ts
+const correct = guess.trim().toLowerCase() === entry.word.toLowerCase();
+if (!correct) return NextResponse.json({ correct: false });
+```
+
+The correct word is never written to any client-readable Firestore path while the round is active. Players inspect network responses and Firestore documents freely without learning the word.
+
+## Secret word storage
+
+When a drawer picks a word, the API route stores it in two places:
+
+1. **In-memory `wordStore`** — the primary source for validation, resets on server restart.
+2. **`rooms/{roomId}/secrets/word`** — a Firestore document accessible only to the Admin SDK, used for cold-start rehydration.
+
+```typescript app/api/game/route.ts
+// Store word server-side in secrets (admin-only, client rules block reads)
+await db.doc(`rooms/${roomId}/secrets/word`).set({ value: word, drawerId, mask });
+```
+
+The Firestore rules block all client reads and writes to this path:
+
+```javascript firestore.rules
+match /secrets/{secretId} {
+  // Word is now stored server-side only (API route + firebase-admin).
+  // No client should ever read or write this directly.
+  allow read: if false;
+  allow write: if false;
+}
+```
+
+At the end of each round, `endRound` deletes the secrets document and clears the in-memory entry:
+
+```typescript app/api/game/route.ts
+wordStore.delete(roomId);
+await db.doc(`rooms/${roomId}/secrets/word`).delete().catch(() => {});
+```
+
+## Score integrity
+
+Scores are updated exclusively by the server-side API after a correct guess is validated. The Firestore rules add a secondary cap: a single update cannot increment a player's score by more than 500 points:
+
+```javascript firestore.rules
+function isValidPlayer() {
+  return hasRequiredFields(['name', 'avatarId', 'score', 'streak', 'connected', 'isHost', 'hasGuessed']) &&
+         request.resource.data.score is number &&
+         request.resource.data.score >= 0 &&
+         // Prevent score manipulation on updates only (resource is null on create)
+         (
+           resource == null ||
+           (request.resource.data.score - resource.data.score) <= 500
+         ) &&
+         // ...
+}
+```
+
+The maximum legitimate score for a single guess is 500 points (first guesser), which aligns exactly with the cap. Any attempt to write a larger increment from the client is rejected.
+
+## Chat integrity
+
+Correct-guess messages (`isCorrect: true`) are written only by the server-side API after it validates the guess. The Firestore rules enforce `isCorrect: false` on every client-written chat message:
+
+```javascript firestore.rules
+function isValidChatMessage() {
+  return hasRequiredFields(['text', 'senderId', 'senderName', 'isSystem', 'isCorrect', 'timestamp']) &&
+         // ...
+         // Clients cannot fake a correct guess — isCorrect is set server-side only
+         request.resource.data.isCorrect == false;
+}
+
+match /chat/{messageId} {
+  allow read: if true;
+  allow create: if isValidChatMessage();
+  allow update: if false;  // no editing messages
+  allow delete: if true;
+}
+```
+
+A player cannot write `isCorrect: true` directly to Firestore because the rule rejects it. Only the Admin SDK path in `app/api/game/route.ts` can create a chat message with `isCorrect: true`.
+
+## Player validation
+
+The `isValidPlayer` rule enforces structural constraints on every player write:
+
+```javascript firestore.rules
+function isValidPlayer() {
+  return hasRequiredFields(['name', 'avatarId', 'score', 'streak', 'connected', 'isHost', 'hasGuessed']) &&
+         request.resource.data.name is string &&
+         request.resource.data.name.size() > 0 &&
+         request.resource.data.name.size() <= 20 &&
+         request.resource.data.avatarId is string &&
+         request.resource.data.score is number &&
+         request.resource.data.score >= 0 &&
+         (
+           resource == null ||
+           (request.resource.data.score - resource.data.score) <= 500
+         ) &&
+         request.resource.data.streak is number &&
+         request.resource.data.streak >= 0 &&
+         request.resource.data.connected is bool &&
+         request.resource.data.isHost is bool &&
+         request.resource.data.hasGuessed is bool;
+}
+```
+
+This prevents clients from writing free-form data to player documents — names are capped at 20 characters, scores and streaks must be non-negative numbers, and all boolean fields must be actual booleans.
+
+## Summary
+
+| Attack vector | Mitigation |
+|---|---|
+| Read the word bank | `wordBank/*` has `allow read: if false` |
+| Read the active word from Firestore | `secrets/*` has `allow read: if false` |
+| Intercept the word from the API response | API never returns the word to non-drawers during a round |
+| Submit a fake correct-guess message | `isValidChatMessage` enforces `isCorrect == false` on all client writes |
+| Inflate score directly in Firestore | `isValidPlayer` caps score increments at 500 per update |
+| Set `hasGuessed: false` to guess again | Server checks `freshPlayer.hasGuessed` before awarding points |
+
+<Note>
+The in-memory `wordStore` is a single-process cache. In a serverless environment where multiple function instances may handle requests concurrently, each instance has its own memory space. The `getEntry` function rehydrates from `rooms/{roomId}/secrets/word` on a cache miss, which handles most cold-start scenarios — but there is a window where two concurrent API calls on fresh instances each read from Firestore independently. For production deployments with significant traffic, replace `wordStore` with a shared cache such as Redis or Vercel KV.
+</Note>

@@ -1,0 +1,146 @@
+---
+title: "Word bank"
+description: "Seed your Firestore database with words for players to draw"
+---
+
+Squiggle never ships words in the client bundle. Instead, words are stored in Firestore under `wordBank/{category}` and fetched server-side only via the Firebase Admin SDK. Firestore security rules block all client reads on that collection, so players have no way to see the word list before a round begins.
+
+## How it works
+
+- Words live in Firestore at `wordBank/{category}` — one document per category, each containing a `words` array.
+- The seed script uses the Firebase Admin SDK to write words directly to Firestore from a local script.
+- The client bundle contains zero words. The only word-related utility in the client is `getWordMask`, which turns a word into underscores for the hint display.
+
+## Set up the seed script
+
+<Steps>
+  <Step title="Copy the example script">
+    The repository includes `scripts/seed-words.example.ts` as a template. Copy it to create your own word bank:
+
+    ```bash
+    cp scripts/seed-words.example.ts scripts/seed-words.ts
+    ```
+
+    `scripts/seed-words.ts` is listed in `.gitignore`, so your actual words stay private. Only the example file is committed to the repository.
+  </Step>
+
+  <Step title="Fill in your words">
+    Open `scripts/seed-words.ts` and edit the `WORD_BANK` object. Add as many categories and words as you like. Each word has a `word` string and a `difficulty` of `"easy"`, `"medium"`, or `"hard"`:
+
+    ```typescript scripts/seed-words.ts
+    const WORD_BANK: Record<string, { word: string; difficulty: string }[]> = {
+      Animals: [
+        { word: "dog", difficulty: "easy" },
+        { word: "cat", difficulty: "easy" },
+        { word: "elephant", difficulty: "medium" },
+        { word: "giraffe", difficulty: "medium" },
+        { word: "kangaroo", difficulty: "hard" },
+      ],
+      Food: [
+        { word: "apple", difficulty: "easy" },
+        { word: "pizza", difficulty: "easy" },
+        { word: "sushi", difficulty: "medium" },
+        { word: "croissant", difficulty: "hard" },
+      ],
+      // Add more categories here...
+    };
+    ```
+
+    <Tip>
+      Add more categories to give the host more variety when configuring a room. Categories defined here will appear in the host controls when starting a game.
+    </Tip>
+  </Step>
+
+  <Step title="Run the seed script">
+    Make sure your `.env.local` has the `FIREBASE_ADMIN_*` variables set (see [Environment variables](/setup/environment-variables)), then run:
+
+    ```bash
+    npm run seed
+    ```
+
+    The script reads `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, and `FIREBASE_ADMIN_PRIVATE_KEY` from `.env.local`, initializes the Admin SDK, and writes each category as a document under `wordBank/{category}`.
+
+    You should see output like:
+
+    ```
+    ✓ Seeded Animals (5 words)
+    ✓ Seeded Food (4 words)
+
+    Done! Word bank is now stored in Firestore under wordBank/{category}.
+    Make sure your Firestore rules deny client reads on /wordBank/**
+    ```
+  </Step>
+</Steps>
+
+## Full example script
+
+```typescript scripts/seed-words.example.ts
+/**
+ * Example seed script — copy this to scripts/seed-words.ts and fill in your own words.
+ * Pushes the word bank to Firestore under wordBank/{category}.
+ * Words are stored server-side only; clients never have access to this collection.
+ *
+ * Usage:
+ *   npm run seed
+ *
+ * Requires FIREBASE_ADMIN_* env vars (same as .env.local).
+ */
+import * as dotenv from 'dotenv';
+dotenv.config({ path: '.env.local' });
+
+import { initializeApp, getApps, cert } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+
+if (!getApps().length) {
+  initializeApp({
+    credential: cert({
+      projectId:   process.env.FIREBASE_ADMIN_PROJECT_ID,
+      clientEmail: process.env.FIREBASE_ADMIN_CLIENT_EMAIL,
+      privateKey:  process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+    }),
+  });
+}
+
+// Add as many categories and words as you like.
+// difficulty: "easy" | "medium" | "hard"
+const WORD_BANK: Record<string, { word: string; difficulty: string }[]> = {
+  Animals: [
+    { word: "dog", difficulty: "easy" },
+    { word: "cat", difficulty: "easy" },
+    { word: "elephant", difficulty: "medium" },
+    { word: "giraffe", difficulty: "medium" },
+    { word: "kangaroo", difficulty: "hard" },
+  ],
+  Food: [
+    { word: "apple", difficulty: "easy" },
+    { word: "pizza", difficulty: "easy" },
+    { word: "sushi", difficulty: "medium" },
+    { word: "croissant", difficulty: "hard" },
+  ],
+  // Add more categories here...
+};
+
+async function seed() {
+  const db = getFirestore();
+  const categories = Object.keys(WORD_BANK);
+
+  for (const category of categories) {
+    const words = WORD_BANK[category];
+    await db.doc(`wordBank/${category}`).set({ words });
+    console.log(`✓ Seeded ${category} (${words.length} words)`);
+  }
+
+  console.log('\nDone! Word bank is now stored in Firestore under wordBank/{category}.');
+  console.log('Make sure your Firestore rules deny client reads on /wordBank/**');
+}
+
+seed().catch(err => { console.error(err); process.exit(1); });
+```
+
+## Updating words
+
+To change or add words after the initial seed, edit `scripts/seed-words.ts` and re-run `npm run seed`. Each run calls `set()` on the category document, which replaces the existing word list entirely.
+
+<Note>
+  Category names defined in `WORD_BANK` must match what you configure in the host controls when starting a game. If you add a new category here, it will be available for hosts to select after you re-run `npm run seed`.
+</Note>

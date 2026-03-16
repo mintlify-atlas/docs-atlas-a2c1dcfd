@@ -1,0 +1,102 @@
+---
+title: "Environment variables"
+description: "Configure your .env.local with Firebase credentials"
+---
+
+Squiggle requires two sets of Firebase credentials: client-side config used by the browser, and Admin SDK credentials used only on the server.
+
+Copy the example file to get started:
+
+```bash
+cp .env.example .env.local
+```
+
+Then fill in `.env.local` with your values from the Firebase console.
+
+<Note>
+  Variables prefixed with `NEXT_PUBLIC_` are bundled into the browser. The `FIREBASE_ADMIN_*` variables are server-side only and are never exposed to clients.
+</Note>
+
+## Client-side variables
+
+These come from your Firebase web app config. In the Firebase console, go to **Project settings → Your apps**, select your web app, and copy the values from the config object.
+
+<ParamField path="env.NEXT_PUBLIC_FIREBASE_API_KEY" type="string" required>
+  Your Firebase web API key. Found in **Project settings → Your apps → SDK setup and configuration**.
+</ParamField>
+
+<ParamField path="env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN" type="string" required>
+  Your Firebase auth domain, in the format `your-project.firebaseapp.com`. Found in the same web app config.
+</ParamField>
+
+<ParamField path="env.NEXT_PUBLIC_FIREBASE_DATABASE_URL" type="string" required>
+  Your Realtime Database URL, in the format `https://your-project-default-rtdb.firebaseio.com`. Found in the web app config object.
+</ParamField>
+
+<ParamField path="env.NEXT_PUBLIC_FIREBASE_PROJECT_ID" type="string" required>
+  Your Firebase project ID (e.g. `my-squiggle-game`). Found in **Project settings → General** or in the web app config.
+</ParamField>
+
+<ParamField path="env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET" type="string" required>
+  Your Firebase Storage bucket, in the format `your-project.firebasestorage.app`. Found in the web app config.
+</ParamField>
+
+<ParamField path="env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID" type="string" required>
+  Your Cloud Messaging sender ID. Found in **Project settings → Cloud Messaging** or in the web app config.
+</ParamField>
+
+<ParamField path="env.NEXT_PUBLIC_FIREBASE_APP_ID" type="string" required>
+  Your Firebase app ID, in the format `1:000000000000:web:xxxxxxxxxxxxxxxx`. Found in **Project settings → Your apps**.
+</ParamField>
+
+<ParamField path="env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID" type="string">
+  Your Google Analytics measurement ID, in the format `G-XXXXXXXXXX`. Found in **Project settings → Your apps** if you enabled Google Analytics. Leave blank if you did not.
+</ParamField>
+
+<ParamField path="env.NEXT_PUBLIC_FIREBASE_FIRESTORE_DB" type="string">
+  The ID of a named Firestore database. Leave blank (empty string) to use the default database. Only set this if you created a named database in the Firebase console rather than using `(default)`.
+</ParamField>
+
+## Server-side Admin SDK variables
+
+These come from the service account JSON file downloaded from **Project settings → Service accounts → Generate new private key**. They are never sent to the browser.
+
+<ParamField path="env.FIREBASE_ADMIN_PROJECT_ID" type="string" required>
+  Your Firebase project ID. Matches `project_id` in the service account JSON. This is the same value as `NEXT_PUBLIC_FIREBASE_PROJECT_ID`.
+</ParamField>
+
+<ParamField path="env.FIREBASE_ADMIN_CLIENT_EMAIL" type="string" required>
+  The service account email, in the format `firebase-adminsdk-xxxxx@your-project.iam.gserviceaccount.com`. Found as `client_email` in the service account JSON.
+</ParamField>
+
+<ParamField path="env.FIREBASE_ADMIN_PRIVATE_KEY" type="string" required>
+  The RSA private key from the service account JSON. Found as `private_key`. It begins with `-----BEGIN PRIVATE KEY-----` and ends with `-----END PRIVATE KEY-----\n`.
+
+  When pasting into `.env.local`, keep the literal `\n` escape sequences — do not replace them with real newlines. The app handles the conversion at runtime.
+
+  ```
+  FIREBASE_ADMIN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nMIIE...\n-----END PRIVATE KEY-----\n"
+  ```
+</ParamField>
+
+## Full example
+
+```bash .env.local
+# Firebase config — copy to .env.local and fill in your values
+NEXT_PUBLIC_FIREBASE_API_KEY="your-api-key"
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="your-project.firebaseapp.com"
+NEXT_PUBLIC_FIREBASE_DATABASE_URL="https://your-project-default-rtdb.firebaseio.com"
+NEXT_PUBLIC_FIREBASE_PROJECT_ID="your-project-id"
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET="your-project.firebasestorage.app"
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID="your-sender-id"
+NEXT_PUBLIC_FIREBASE_APP_ID="your-app-id"
+NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID="G-XXXXXXXXXX"
+# Optional: custom Firestore database ID (leave blank for default)
+NEXT_PUBLIC_FIREBASE_FIRESTORE_DB=""
+
+# Firebase Admin SDK — server-side only (never exposed to browser)
+# Get these from Firebase Console → Project Settings → Service Accounts → Generate new private key
+FIREBASE_ADMIN_PROJECT_ID="your-project-id"
+FIREBASE_ADMIN_CLIENT_EMAIL="firebase-adminsdk-xxxxx@your-project.iam.gserviceaccount.com"
+FIREBASE_ADMIN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+```

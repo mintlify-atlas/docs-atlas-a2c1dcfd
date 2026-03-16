@@ -1,0 +1,70 @@
+---
+title: "Introduction"
+description: "A minimal, real-time multiplayer draw & guess game. Create a private room, share the code, take turns drawing while everyone else tries to guess the word."
+---
+
+# Squiggle
+
+**draw. guess. repeat.**
+
+Squiggle is a lightweight, real-time multiplayer drawing and guessing game inspired by classics like skribbl.io. Create a private room, invite your friends with a 6-character code, and take turns drawing while everyone else races to guess the word.
+
+The word bank lives entirely server-side — players can't cheat by reading the source.
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get Squiggle running locally in under 5 minutes
+  </Card>
+  <Card title="Firebase Setup" icon="fire" href="/setup/firebase">
+    Configure Firestore for real-time multiplayer
+  </Card>
+  <Card title="How to Play" icon="gamepad" href="/gameplay/overview">
+    Learn the rules, rounds, and scoring
+  </Card>
+  <Card title="Architecture" icon="building" href="/architecture/overview">
+    Understand the tech stack and design decisions
+  </Card>
+</CardGroup>
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Real-time canvas" icon="pen">
+    Drawing strokes sync instantly to all players via Firebase Firestore
+  </Card>
+  <Card title="Private rooms" icon="lock">
+    6-character codes keep your games private and easy to share
+  </Card>
+  <Card title="Host controls" icon="sliders">
+    Customize rounds, draw time, hints, word count, max players, and categories
+  </Card>
+  <Card title="Custom words" icon="pencil">
+    Add your own word list alongside the built-in categories
+  </Card>
+  <Card title="Smart scoring" icon="trophy">
+    Guess-order bonuses reward fast guessers; drawers earn points per correct guess
+  </Card>
+  <Card title="Progressive hints" icon="lightbulb">
+    Letters are gradually revealed over time to keep guessers in the game
+  </Card>
+  <Card title="Reactions & chat" icon="face-smile">
+    Emoji reactions, vote-to-skip, and live chat keep the energy up
+  </Card>
+  <Card title="Server-side word bank" icon="shield">
+    Words are stored in Firestore and fetched server-side — the client bundle contains zero words
+  </Card>
+</CardGroup>
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Framework | Next.js 15 (App Router) |
+| Database | Firebase Firestore |
+| Server | Firebase Admin SDK |
+| Styling | Tailwind CSS v4 |
+| Language | TypeScript 5 |
+
+## License
+
+Squiggle is released under the [AGPL v3](https://github.com/thor-op/squiggle/blob/main/LICENSE) license. If you modify and deploy this, you must open source your changes under the same license.

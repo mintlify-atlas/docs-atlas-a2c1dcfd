@@ -1,0 +1,112 @@
+---
+title: "Drawing"
+description: "Tips and mechanics for the drawing phase."
+keywords: ["drawing", "canvas", "tools", "drawer", "squiggle"]
+---
+
+Each turn, one player is the drawer. Their job is to illustrate the secret word without using letters or numbers while everyone else tries to guess it.
+
+## Turn order
+
+At game start, the host triggers a shuffle of all players. The resulting order is stored in `turnOrder` on the room document and stays fixed for the entire game. Each subsequent turn advances to the next player in that list. When the list wraps around, the round number increments.
+
+## Choosing a word
+
+Before drawing begins, the game enters the `choosing` phase. The drawer sees a set of word choices (default: 3, configurable by the host up to 5) and must pick one within **15 seconds**.
+
+```typescript
+currentRound: {
+  timeLimit: 15, // seconds to choose a word
+  ...
+}
+```
+
+If the timer runs out without a selection, the game advances automatically.
+
+<Note>
+  The word choices are fetched server-side from Firestore and are never exposed to other players in the room.
+</Note>
+
+## The drawing canvas
+
+Once a word is selected, the game transitions to `drawing`. The canvas syncs in real time to all other players via the `canvas/main` document in Firestore:
+
+```typescript
+interface CanvasState {
+  completedStrokes: string; // JSON array of Stroke[]
+  activeStroke: string | null; // in-progress stroke, JSON-encoded
+  clearedAt: number;
+  lastUpdate: number;
+}
+```
+
+Each time the drawer lifts the pointer, their stroke is committed to `completedStrokes`. While drawing, the in-progress stroke is written to `activeStroke` at most once every 100ms so observers see movement in near-real time.
+
+## Stroke format
+
+Each stroke is represented as:
+
+```typescript
+interface Stroke {
+  tool: string;
+  color: string;
+  size: number;
+  points: { x: number; y: number }[];
+}
+```
+
+Shape tools (`circle`, `rect`, `line`) store only the start and end points. Freehand tools (`pen`, `eraser`) store every sampled point along the path.
+
+## Drawing tools
+
+The toolbar is only visible to the current drawer. Non-drawers see the canvas as read-only.
+
+| Tool | Description |
+|---|---|
+| Pen | Freehand drawing |
+| Eraser | Erase portions of the canvas |
+| Fill bucket | Flood-fill a region with the selected color |
+| Line | Draw a straight line |
+| Rectangle | Draw a rectangle outline |
+| Circle | Draw an ellipse outline |
+
+Brush size is adjustable from 2px to 40px using a slider.
+
+### Colors
+
+A palette of 18 preset colors is available, plus a custom color picker for any hex value:
+
+- Black, white, grays (4 shades)
+- Red, orange, yellow, green, blue, purple
+- Pink, teal, amber, indigo, lime, cyan
+
+Selecting a color while the eraser is active automatically switches back to the pen tool.
+
+## Undo and clear
+
+- **Undo** removes the last committed stroke from `completedStrokes`.
+- **Clear** resets `completedStrokes` to `'[]'` and sets `clearedAt` to the current timestamp. All observers see the canvas wipe immediately.
+
+## The word display
+
+The drawer sees the full word at the top of the screen. Guessers see only a masked version — each letter is replaced with an underscore:
+
+```
+_ _ _ _ _   (5 letters)
+```
+
+Spaces in multi-word answers remain as spaces in the mask. As hints are revealed, random letters replace their corresponding underscores:
+
+```
+_ p p _ e
+```
+
+The word itself is stored server-side and is never written to Firestore in a readable form.
+
+## Draw time
+
+The default draw time is **80 seconds**, configurable by the host to 30, 45, 60, 80, 100, or 120 seconds. The timer starts the moment the drawer selects a word. When it expires, the round ends automatically.
+
+<Tip>
+  You don't need to draw perfectly — a rough sketch is often enough for players to guess. Focus on the most distinctive features of the word first.
+</Tip>

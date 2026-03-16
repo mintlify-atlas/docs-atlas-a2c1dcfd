@@ -1,0 +1,74 @@
+---
+title: "Firebase setup"
+description: "Configure Firebase Firestore for Squiggle"
+---
+
+Squiggle uses Firebase Firestore as its real-time database. All game state — rooms, players, chat, and canvas strokes — is stored and synced through Firestore. The word bank is also stored in Firestore, but only accessible server-side via the Firebase Admin SDK.
+
+<Steps>
+  <Step title="Create a Firebase project">
+    Go to [console.firebase.google.com](https://console.firebase.google.com) and click **Add project**. Give it a name, optionally enable Google Analytics, and click **Create project**.
+  </Step>
+
+  <Step title="Enable Firestore in Native mode">
+    In the Firebase console sidebar, navigate to **Build → Firestore Database** and click **Create database**.
+
+    When prompted to choose a mode, select **Native mode** — not Datastore mode. Native mode supports the real-time listeners that Squiggle relies on for live canvas and chat updates.
+
+    Choose a region close to your users and click **Enable**.
+  </Step>
+
+  <Step title="Register a web app">
+    In the Firebase console, click the gear icon next to **Project Overview** and go to **Project settings**. Scroll down to **Your apps** and click the web icon (`</>`). Register an app with a nickname (e.g. `squiggle`), then click **Register app**.
+
+    Firebase will display your client config object. Copy these values — you will need them for your [environment variables](/setup/environment-variables).
+  </Step>
+
+  <Step title="Generate a service account key">
+    Still in **Project settings**, click the **Service accounts** tab. Click **Generate new private key**. Firebase will download a JSON file containing your Admin SDK credentials.
+
+    <Warning>
+      Keep this JSON file private. It grants full administrative access to your Firebase project. Never commit it to version control or expose it in client-side code. Add it to your `.gitignore` if you save it to disk, or copy the values directly into your `.env.local` file.
+    </Warning>
+
+    From this JSON file, copy the values for:
+    - `project_id` → `FIREBASE_ADMIN_PROJECT_ID`
+    - `client_email` → `FIREBASE_ADMIN_CLIENT_EMAIL`
+    - `private_key` → `FIREBASE_ADMIN_PRIVATE_KEY`
+
+    See [Environment variables](/setup/environment-variables) for where to put these.
+  </Step>
+
+  <Step title="Deploy Firestore security rules">
+    Before any players can connect, you need to deploy the security rules that protect your game data.
+
+    ```bash
+    npx firebase login
+    npx firebase use your-project-id
+    npx firebase deploy --only firestore:rules
+    ```
+
+    See [Firestore security rules](/setup/firestore-rules) for a full explanation of what the rules enforce.
+  </Step>
+
+  <Step title="Seed the word bank">
+    Words are stored in Firestore under `wordBank/{category}` and are never sent to the client. Run the seed script to populate them:
+
+    ```bash
+    cp scripts/seed-words.example.ts scripts/seed-words.ts
+    # Edit scripts/seed-words.ts with your words
+    npm run seed
+    ```
+
+    See [Word bank](/setup/word-bank) for full instructions.
+  </Step>
+</Steps>
+
+## Spark vs Blaze plan
+
+Firebase offers a free **Spark plan** and a pay-as-you-go **Blaze plan**.
+
+- **Spark plan** — sufficient for running Squiggle. Firestore reads, writes, and real-time listeners all work on the free tier within the daily quota limits.
+- **Blaze plan** — required if you want to use Firebase Cloud Functions or exceed the free tier quotas at scale. Squiggle itself does not require Cloud Functions.
+
+For development and small deployments, the Spark plan is all you need.

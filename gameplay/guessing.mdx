@@ -1,0 +1,105 @@
+---
+title: "Guessing"
+description: "How to submit guesses and earn points."
+keywords: ["guessing", "chat", "hints", "vote to skip", "squiggle"]
+---
+
+During the `drawing` phase, every player except the current drawer can guess the word by typing into the chat input.
+
+## Submitting a guess
+
+Type your guess into the chat box and press Enter or click the send button. Every message sent during the drawing phase is treated as a guess attempt — there's no separate "guess" input.
+
+The input placeholder changes based on your state:
+
+| State | Placeholder |
+|---|---|
+| You are the drawer | `You are drawing...` |
+| You have already guessed correctly | `Guessed! Chat with others...` |
+| Waiting to guess | `Type your guess...` |
+
+<Note>
+  The drawer's chat input is disabled during the drawing phase. Drawers cannot send messages while their turn is active.
+</Note>
+
+## Server-side validation
+
+Guesses are validated server-side. When you submit a message during the drawing phase, it is sent to `POST /api/game` with `action: 'guess'`:
+
+```typescript
+{
+  action: 'guess',
+  roomId: string,
+  playerId: string,
+  playerName: string,
+  guess: string,
+  roundStartedAt: number
+}
+```
+
+The secret word is never stored in Firestore in a readable form and is never sent to the client. The comparison happens entirely on the server:
+
+```typescript
+const correct = guess.trim().toLowerCase() === entry.word.toLowerCase();
+```
+
+## Correct guesses
+
+When you guess correctly:
+
+1. A green banner appears in the chat showing your name, guess order (1st, 2nd, 3rd…), and points earned.
+2. Your `hasGuessed` flag is set to `true`.
+3. Your score and streak are updated server-side.
+4. The drawer earns 50 points for your correct guess.
+
+After guessing correctly, your chat input remains active but your messages are marked `isGuessOnly: true`. These messages are **only visible to other players who have also guessed correctly** — players still guessing cannot see them. This prevents accidentally hinting the word.
+
+## Hint mask
+
+At the top of the screen, the word is displayed as a mask:
+
+```
+_ _ _ _ _
+```
+
+The mask shows the word length and, as the round progresses, reveals individual letters. Each hint replaces one random unrevealed letter:
+
+```
+before:  _ _ _ _ _
+after:   _ p _ _ _
+later:   _ p p _ e
+```
+
+Hints are revealed on a timer set by the host (default: 2 hints, one every 20 seconds). The hint schedule is:
+
+- **Hint 1** — revealed after the first `hintInterval` seconds (default: 20s)
+- **Hint 2** — revealed after the second `hintInterval` seconds (default: 40s total)
+
+The host can configure up to 5 hints with intervals of 10, 15, 20, 25, or 30 seconds.
+
+<Tip>
+  Pay attention to word length and any revealed letters. A 7-letter word with `_ _ _ _ _ _ _` could narrow down your guesses significantly once a hint appears.
+</Tip>
+
+## Vote to skip
+
+If the drawing is unclear or the round is dragging, players can vote to end it early. When enough votes are cast, the round moves immediately to the `reveal` phase.
+
+Vote counts are tracked in the `votes.skip` field on the room document:
+
+```typescript
+votes?: {
+  skip?: Record<string, boolean>;
+}
+```
+
+Votes reset at the start of each new turn.
+
+## Visibility rules during drawing
+
+| Message type | Who can see it |
+|---|---|
+| Regular guess (wrong) | All players |
+| Correct guess banner | All players |
+| Chat after correct guess (`isGuessOnly: true`) | Only players who have guessed correctly, and the drawer |
+| System messages | All players |

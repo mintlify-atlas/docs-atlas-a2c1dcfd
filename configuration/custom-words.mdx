@@ -1,0 +1,42 @@
+---
+title: "Custom words"
+description: "Add your own words to the drawing pool"
+---
+
+The **Custom Words** field in host controls lets you inject your own words directly into the word pool alongside the selected categories. Custom words are great for inside jokes, themed game nights, or practicing specific vocabulary.
+
+## How to add custom words
+
+In the lobby, expand the **Custom Words** section in host controls. Enter a comma-separated list of words:
+
+```
+pizza, unicorn, spaceship
+```
+
+Words are mixed into the same pool as the words from your selected categories. The drawer has no way to tell whether a word came from a category or from the custom list.
+
+## Server-side processing
+
+The `customWords` string is stored in the room's `settings.customWords` field in Firestore and sent to the server when word choices are requested. The server processes the string as follows:
+
+```typescript
+if (customWordsStr) {
+  customWordsStr.split(',').map(w => w.trim()).filter(Boolean).forEach(w => {
+    pool.push({ word: w.toLowerCase(), difficulty: 'custom' });
+  });
+}
+```
+
+Each custom word is pushed into the pool with `difficulty: 'custom'`. From that point on, they are treated identically to any seeded category word — randomly sampled alongside `Animals`, `Food`, or whichever categories are active.
+
+## Tips
+
+- **Keep words drawable.** Concrete nouns work best. Avoid overly abstract concepts like "freedom" or "justice" that are difficult to illustrate.
+- **Words are lowercased automatically.** You do not need to worry about capitalisation.
+- **Whitespace is trimmed automatically.** `pizza , unicorn` and `pizza,unicorn` produce the same result.
+- **Empty entries are filtered out.** Trailing commas or double commas do not create blank words.
+- **There is no hard limit** on the number of custom words, but very long lists have diminishing returns since the server samples randomly from the full pool.
+
+<Note>
+  Custom words are never shown to guessers in a way that identifies them as custom. The drawer sees the word the same way they would see any other word choice.
+</Note>

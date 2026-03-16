@@ -1,0 +1,342 @@
+---
+title: "Firestore schema"
+description: "Complete data model for all Firestore collections and documents"
+---
+
+Squiggle uses a single top-level `rooms` collection with four subcollections per room. The `wordBank` collection is a separate top-level collection accessible only to the Admin SDK.
+
+## Collection hierarchy
+
+```
+rooms/{roomId}                     Room document
+  players/{playerId}               One document per player
+  chat/{messageId}                 One document per chat message
+  canvas/main                      Single canvas state document
+  secrets/word                     Admin-only: active word for current round
+
+wordBank/{category}                Admin-only: word lists by category
+```
+
+---
+
+## `rooms/{roomId}`
+
+The root document for a game room. All clients subscribe to this document to track the current game phase and round state.
+
+```typescript
+type Phase = 'lobby' | 'choosing' | 'drawing' | 'reveal' | 'ended';
+
+interface Room {
+  id: string;
+  hostId: string;
+  phase: Phase;
+  settings: RoomSettings;
+  currentRound?: CurrentRound;
+  wordChoices?: string[];           // visible to drawer during 'choosing' phase
+  reveal?: { word: string };        // revealed word shown at end of round
+  votes?: { skip?: Record<string, boolean> };
+  reactions?: Record<string, { emoji: string; timestamp: number }>;
+  turnOrder?: string[];             // fixed player ID order set at game start
+  createdAt: number;
+  lastActive: number;
+}
+```
+
+<ResponseField name="id" type="string" required>
+  The room's 6-character code, also used as the Firestore document ID.
+</ResponseField>
+
+<ResponseField name="hostId" type="string" required>
+  Player ID of the room host. The host can start the game and change settings.
+</ResponseField>
+
+<ResponseField name="phase" type="string" required>
+  Current game phase. One of `lobby`, `choosing`, `drawing`, `reveal`, or `ended`.
+</ResponseField>
+
+<ResponseField name="settings" type="object" required>
+  Room configuration set by the host.
+  <Expandable title="RoomSettings properties">
+    <ResponseField name="rounds" type="number" required>
+      Total number of rounds. Each round, every player draws once.
+    </ResponseField>
+    <ResponseField name="drawTime" type="number" required>
+      Seconds each drawer has to draw. Default: `80`.
+    </ResponseField>
+    <ResponseField name="hints" type="number" required>
+      Number of hint letters to reveal during a round. Default: `2`.
+    </ResponseField>
+    <ResponseField name="hintInterval" type="number" required>
+      Seconds between each hint reveal. Default: `20`.
+    </ResponseField>
+    <ResponseField name="wordCount" type="number" required>
+      Number of word choices shown to the drawer. Default: `3`.
+    </ResponseField>
+    <ResponseField name="maxPlayers" type="number" required>
+      Maximum number of players allowed in the room. Default: `8`.
+    </ResponseField>
+    <ResponseField name="categories" type="string[]" required>
+      Word bank categories to draw from (e.g. `["Animals", "Food", "Objects"]`).
+    </ResponseField>
+    <ResponseField name="customWords" type="string" required>
+      Comma-separated custom words added by the host. Empty string if none.
+    </ResponseField>
+    <ResponseField name="password" type="string">
+      Optional room password. Absent if the room is public.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="currentRound" type="object">
+  Present during `choosing`, `drawing`, and `reveal` phases.
+  <Expandable title="CurrentRound properties">
+    <ResponseField name="drawerId" type="string" required>
+      Player ID of the current drawer.
+    </ResponseField>
+    <ResponseField name="wordMask" type="string" required>
+      Underscore-masked version of the word (e.g. `"_ _ _ _ _"`). Updated as hints are revealed.
+    </ResponseField>
+    <ResponseField name="wordLength" type="number" required>
+      Character count of the current word.
+    </ResponseField>
+    <ResponseField name="startedAt" type="number" required>
+      Unix timestamp (ms) when the current phase started.
+    </ResponseField>
+    <ResponseField name="timeLimit" type="number" required>
+      Seconds allotted for this phase. `15` during `choosing`, `drawTime` during `drawing`, `5` during `reveal`.
+    </ResponseField>
+    <ResponseField name="roundNumber" type="number" required>
+      Current round number, starting at `1`.
+    </ResponseField>
+    <ResponseField name="guessCount" type="number" required>
+      Number of players who have guessed correctly in this round. Used to determine guess-order bonus points.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="wordChoices" type="string[]">
+  Array of word options shown to the drawer during the `choosing` phase. Cleared to `[]` when the drawer picks a word.
+</ResponseField>
+
+<ResponseField name="reveal" type="object">
+  Present only during the `reveal` phase.
+  <Expandable title="reveal properties">
+    <ResponseField name="word" type="string" required>
+      The word that was being drawn, shown to all players at round end.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="votes" type="object">
+  Tracks skip votes for the current turn.
+  <Expandable title="votes properties">
+    <ResponseField name="skip" type="Record<string, boolean>">
+      Map of player ID to `true` for each player who has voted to skip the current drawer.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="reactions" type="Record<string, object>">
+  Map of player ID to their most recent emoji reaction. Each value has `emoji` (string) and `timestamp` (number).
+</ResponseField>
+
+<ResponseField name="turnOrder" type="string[]">
+  Fixed array of player IDs set when the game starts. Determines the drawing rotation for the entire game.
+</ResponseField>
+
+<ResponseField name="createdAt" type="number" required>
+  Unix timestamp (ms) when the room was created.
+</ResponseField>
+
+<ResponseField name="lastActive" type="number" required>
+  Unix timestamp (ms) of the most recent state change. Used for stale room cleanup.
+</ResponseField>
+
+---
+
+## `rooms/{roomId}/players/{playerId}`
+
+One document per player in the room. The document ID matches the player's session ID.
+
+```typescript
+interface Player {
+  id: string;
+  name: string;
+  avatarId: string;
+  score: number;
+  streak: number;
+  connected: boolean;
+  isHost: boolean;
+  hasGuessed: boolean;
+}
+```
+
+<ResponseField name="id" type="string" required>
+  The player's session-generated ID, also used as the Firestore document ID.
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Display name. Enforced by Firestore rules to be 1–20 characters.
+</ResponseField>
+
+<ResponseField name="avatarId" type="string" required>
+  Identifier for the player's chosen avatar.
+</ResponseField>
+
+<ResponseField name="score" type="number" required>
+  Cumulative score for the current game. Non-negative. Increments are capped at 500 per update by Firestore rules.
+</ResponseField>
+
+<ResponseField name="streak" type="number" required>
+  Number of consecutive rounds in which the player has guessed correctly.
+</ResponseField>
+
+<ResponseField name="connected" type="boolean" required>
+  Whether the player's browser is currently connected.
+</ResponseField>
+
+<ResponseField name="isHost" type="boolean" required>
+  Whether the player is the room host. Only one player has `isHost: true` at a time.
+</ResponseField>
+
+<ResponseField name="hasGuessed" type="boolean" required>
+  Whether the player has guessed correctly in the current round. Reset to `false` at the start of each turn.
+</ResponseField>
+
+---
+
+## `rooms/{roomId}/chat/{messageId}`
+
+One document per chat message. Messages are append-only — Firestore rules block updates.
+
+```typescript
+interface ChatMessage {
+  id: string;
+  text: string;
+  senderId: string;
+  senderName: string;
+  isSystem: boolean;
+  isCorrect: boolean;
+  isGuessOnly: boolean;
+  guessOrder?: number;
+  pointsEarned?: number;
+  roundTimestamp?: number;
+  timestamp: number;
+}
+```
+
+<ResponseField name="id" type="string" required>
+  Auto-generated Firestore document ID.
+</ResponseField>
+
+<ResponseField name="text" type="string" required>
+  Message content. Capped at 200 characters by Firestore rules.
+</ResponseField>
+
+<ResponseField name="senderId" type="string" required>
+  Player ID of the sender, or `"system"` for system messages.
+</ResponseField>
+
+<ResponseField name="senderName" type="string" required>
+  Display name of the sender at the time the message was sent.
+</ResponseField>
+
+<ResponseField name="isSystem" type="boolean" required>
+  `true` for system-generated messages (player joined, round started, etc.).
+</ResponseField>
+
+<ResponseField name="isCorrect" type="boolean" required>
+  `true` only for correct-guess notifications. Always `false` on client-written messages — enforced by Firestore rules. Only the Admin SDK can write `isCorrect: true`.
+</ResponseField>
+
+<ResponseField name="isGuessOnly" type="boolean" required>
+  When `true`, the message is only visible to players who have already guessed correctly. Used to let players who have guessed chat among themselves without spoiling the word.
+</ResponseField>
+
+<ResponseField name="guessOrder" type="number">
+  Present on correct-guess messages. `1` for the first guesser, `2` for the second, and so on.
+</ResponseField>
+
+<ResponseField name="pointsEarned" type="number">
+  Points awarded for this correct guess. First guesser earns 500, decreasing for each subsequent guesser.
+</ResponseField>
+
+<ResponseField name="roundTimestamp" type="number">
+  Seconds elapsed since the drawing phase started when this message was sent.
+</ResponseField>
+
+<ResponseField name="timestamp" type="number" required>
+  Unix timestamp (ms) when the message was created.
+</ResponseField>
+
+---
+
+## `rooms/{roomId}/canvas/main`
+
+A single document that holds all drawing data for the current round. The document ID is always `main`.
+
+```typescript
+interface CanvasState {
+  completedStrokes: string;   // JSON-serialized Stroke[]
+  activeStroke: string | null; // JSON-serialized Stroke in progress
+  clearedAt: number;
+  lastUpdate: number;
+}
+
+interface Stroke {
+  tool: string;
+  color: string;
+  size: number;
+  points: { x: number; y: number }[];
+}
+```
+
+<ResponseField name="completedStrokes" type="string" required>
+  JSON-serialized array of completed `Stroke` objects. Appended to as the drawer finishes each stroke, and reset to `"[]"` when a new round begins.
+</ResponseField>
+
+<ResponseField name="activeStroke" type="string | null" required>
+  JSON-serialized `Stroke` currently being drawn, or `null` when the drawer is not actively dragging. Updated on every pointer move event while drawing.
+</ResponseField>
+
+<ResponseField name="clearedAt" type="number" required>
+  Unix timestamp (ms) of the last canvas clear. Clients compare this against their last-rendered timestamp to know when to flush local strokes.
+</ResponseField>
+
+<ResponseField name="lastUpdate" type="number" required>
+  Unix timestamp (ms) of the most recent write to this document.
+</ResponseField>
+
+---
+
+## `rooms/{roomId}/secrets/word`
+
+Stores the active word for the current round. The document ID is always `word`.
+
+<Warning>
+This document has `allow read: if false` and `allow write: if false` in Firestore rules. It is readable and writable only by the Firebase Admin SDK inside `app/api/game/route.ts`.
+</Warning>
+
+| Field | Type | Description |
+|---|---|---|
+| `value` | `string` | The active word in plain text. |
+| `drawerId` | `string` | Player ID of the current drawer. |
+| `mask` | `string` | Initial underscore mask generated when the word was selected. |
+
+This document is written when a drawer picks a word (`selectWord` action) and deleted at the end of every round (`endRound` action). It exists solely to allow the API route to rehydrate its in-memory `wordStore` after a cold start.
+
+---
+
+## `wordBank/{category}`
+
+Stores the word list for a single category. Document IDs are category names (e.g. `Animals`, `Food`, `Objects`).
+
+<Warning>
+This collection has `allow read: if false` and `allow write: if false` in Firestore rules. It is accessible only by the Firebase Admin SDK. The client bundle contains zero words.
+</Warning>
+
+| Field | Type | Description |
+|---|---|---|
+| `words` | `Array<{ word: string, difficulty: string }>` | List of words with their difficulty rating (`easy`, `medium`, `hard`, or `custom`). |
+
+This collection is populated by running `npm run seed` with the `scripts/seed-words.ts` script, which uses the Admin SDK. The seed script is gitignored — only the example template is committed.
